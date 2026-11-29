@@ -189,8 +189,8 @@ function render(st, changed) {
     navigator.vibrate?.(ok ? [60, 40, 60] : 200);
     const streak = st.me.streak || 0;
     app.innerHTML = `${meBar(st)}<div class="center"><div class="result ${ok ? 'ok' : 'no'} pop">
-      <div class="tick">${ok ? '✓' : st.answer == null ? '⏰' : '✕'}</div>
-      <div class="big">${ok ? 'Correct' : st.answer == null ? "Time's up!" : 'Not this time'}</div>
+      <div class="tick">${ok ? '✓' : st.answer == null ? (st.timed === false ? '🙈' : '⏰') : '✕'}</div>
+      <div class="big">${ok ? 'Correct' : st.answer == null ? (st.timed === false ? 'No answer' : "Time's up!") : 'Not this time'}</div>
       ${ok && streak >= 2 ? `<div class="streak-pill">Answer streak 🔥 ${streak}</div>` : ''}
       <div class="gain">${ok ? '+ ' + st.me.lastGain : 'Answer: ' + esc(rightAnswer(st))}</div>
       ${st.why ? `<div class="why">${typeof st.answer === 'string' ? `<div class="mine">“${esc(st.answer)}”</div>` : ''}${st.why === 'The host checked this one' ? '👤' : '🤖'} ${esc(st.why)}</div>` : ''}</div>

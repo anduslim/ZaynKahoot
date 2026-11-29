@@ -6,7 +6,7 @@
   let st = null;
   socket.on('connect', () => socket.emit('host:hello'));
   socket.on('state', (s) => { st = s; applyStyle(s.style); draw(); });
-  document.getElementById('next').onclick = () => socket.emit('host:advance');
+  document.getElementById('next').onclick = () => st && socket.emit('host:advance', { phase: st.phase, step: st.step });
   document.getElementById('regrade').onclick = () => socket.emit('host:regrade');
 
   const PHASE = { lobby: 'Lobby', intro: 'Question', showcase: 'Question', answering: 'Answering', grading: 'Judging', reveal: 'Answer shown', scoreboard: 'Scores', final: 'Final', podium: 'Podium' };
