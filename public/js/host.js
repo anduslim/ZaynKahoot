@@ -55,7 +55,8 @@ socket.on('input', ({ id, steer }) => game?.input(id, steer));
 socket.on('forceFinish', () => game?.forceFinish());
 
 // ------------------------------------------------------------- controls
-const advance = () => socket.emit('host:advance');
+// tell the server which screen we are moving on from, so a late or doubled step is ignored
+const advance = () => S && socket.emit('host:advance', { phase: S.phase, step: S.step });
 document.getElementById('ctl-next').onclick = advance;
 document.getElementById('ctl-pause').onclick = () => socket.emit('host:pause');
 document.getElementById('ctl-bots').onclick = () => socket.emit('host:bots', 5);

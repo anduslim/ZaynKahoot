@@ -345,6 +345,7 @@ function playerView(p) {
     showRanks,
     accepted: q?.type === 'text' && showAnswer ? q.answers : null,
     phase: game.phase,
+    timed: content.timer,
     stepKind: currentStep()?.kind || null,
     me: { id: p.id, name: p.name, avatar: p.avatar, score: p.score, lastGain: p.lastGain, rank: r.indexOf(p) + 1, of: r.length, streak: p.streak || 0 },
     question: publicQuestion(q),
@@ -548,13 +549,13 @@ setInterval(() => {
   if (game.phase === 'mg_play' && game.mg.type === 'catch' && Date.now() >= game.mg.endsAt) finishCatch();
 }, 200);
 
+// Timed sets end early once every group has answered. A group whose phone dropped off for a moment
+// (screen locked, Wi-Fi blip) still counts, so nobody is skipped. Untimed sets wait for the host.
+const everyoneAnswered = () => { const all = activePlayers(); return all.length > 0 && all.every((p) => p.answer != null); };
 function maybeEndAnswering() {
-  if (game.phase !== 'answering') return;
-  const live = activePlayers().filter((p) => p.connected || p.bot);
-  if (live.length && live.every((p) => p.answer != null)) {
-    const step = game.step;
-    setTimeout(() => game.phase === 'answering' && game.step === step && endAnswering(), currentQ()?.type === 'text' ? 2000 : 700);
-  }
+  if (game.phase !== 'answering' || !content.timer || !everyoneAnswered()) return;
+  const step = game.step;
+  setTimeout(() => game.phase === 'answering' && game.step === step && everyoneAnswered() && endAnswering(), currentQ()?.type === 'text' ? 2000 : 700);
 }
 
 function maybeEndCatch() {
@@ -627,7 +628,13 @@ io.on('connection', (socket) => {
     socket.emit('state', hostView());
   });
 
-  socket.on('host:advance', () => socket.data.host && advance());
+  // Each host screen says which screen it is moving on from. A press or auto-step that arrives after the
+  // game has already moved on (two host screens open, a double tap) is ignored, so it can't skip a phase.
+  socket.on('host:advance', (from) => {
+    if (!socket.data.host) return;
+    if (from && (from.phase !== game.phase || from.step !== game.step)) return;
+    advance();
+  });
   socket.on('host:pause', () => {
     if (!socket.data.host || game.phase !== 'answering' || !content.timer) return;
     if (game.paused) { game.deadline = Date.now() + game.remaining; game.paused = false; }
