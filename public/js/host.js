@@ -29,8 +29,8 @@ stage.innerHTML = `<div class="screen splash">
   <button class="big-btn" id="go">Start hosting</button>
 </div>`;
 document.getElementById('go').onclick = () => {
-  Sound.init();
   started = true;
+  Sound.init();
   document.documentElement.requestFullscreen?.().catch(() => {});
   socket.emit('host:hello');
 };
@@ -61,6 +61,12 @@ document.getElementById('ctl-pause').onclick = () => socket.emit('host:pause');
 document.getElementById('ctl-bots').onclick = () => socket.emit('host:bots', 5);
 document.getElementById('ctl-ranks').onclick = () => socket.emit('host:ranks');
 document.getElementById('ctl-mute').onclick = (e) => { Sound.setMuted(!Sound.isMuted()); e.target.textContent = Sound.isMuted() ? 'Unmute' : 'Mute'; };
+// Sound: rebuild it on the current speaker (Apple TV, TV, headphones) when it goes quiet
+const fixSound = () => { Sound.restart(); Sound.init(); };
+document.getElementById('ctl-sound').onclick = fixSound;
+const soundOff = document.getElementById('sound-off');
+soundOff.onclick = fixSound;
+Sound.onState((on) => { soundOff.hidden = on || !started; });
 document.getElementById('ctl-fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 document.getElementById('ctl-reset').onclick = (e) => {
   if (e.target.dataset.armed) { socket.emit('host:reset', true); delete e.target.dataset.armed; e.target.textContent = 'Reset'; }
@@ -74,6 +80,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') socket.emit('host:ranks');
   if (e.code === 'KeyJ') document.body.classList.toggle('cards-on');   // show each group's typed answer on the TV (hidden by default)
   if (e.code === 'KeyM') document.getElementById('ctl-mute').click();
+  if (e.code === 'KeyS') fixSound();
   if (e.code === 'KeyF') document.getElementById('ctl-fs').click();
 });
 let mouseT;

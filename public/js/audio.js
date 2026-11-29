@@ -5,14 +5,36 @@ const Sound = (() => {
   const overrides = {};
   const OVERRIDABLE = ['lobby', 'question', 'race', 'final', 'lion', 'elephant', 'monkey', 'toucan', 'correct', 'wrong', 'cheer'];
 
-  function init() {
-    if (ctx) { ctx.resume(); return; }
+  let started = false, onStateChange = null;
+
+  // Build (or rebuild) the audio engine. Rebuilding is needed when the sound output changes,
+  // e.g. the Mac or iPhone starts sending its sound to an Apple TV (AirPlay): some browsers keep
+  // playing into the old speaker, or freeze the old engine, until a fresh one is made.
+  function build() {
+    const old = ctx;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
     musicGain = ctx.createGain(); musicGain.gain.value = 0.35; musicGain.connect(master);
     sfxGain = ctx.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(master);
+    ctx.onstatechange = () => { if (ctx.state !== 'running' && ctx.state !== 'closed') wake(); report(); };
+    if (old) { try { old.onstatechange = null; old.close(); } catch (e) {} }
+    wake(); report();
+  }
+
+  // Ask the browser to start the sound again (it can pause it after a device change or a call).
+  function wake() {
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    try { const p = ctx.resume(); p && p.then(report, report); } catch (e) {}
+  }
+  function report() { onStateChange && onStateChange(isRunning()); }
+  const isRunning = () => !!ctx && ctx.state === 'running';
+
+  function init() {
+    if (ctx) { wake(); return; }
+    started = true;
     // iOS: route web audio as media playback so the silent switch doesn't mute it (Safari 16.4+)
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    build();
     OVERRIDABLE.forEach(async (n) => {
       try {
         const r = await fetch(`/assets/sounds/${n}.mp3`);
@@ -20,6 +42,25 @@ const Sound = (() => {
         overrides[n] = await ctx.decodeAudioData(await r.arrayBuffer());
       } catch (e) {}
     });
+    // any click, tap or key brings the sound back if the browser paused it
+    ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, true));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    // the sound output changed (Apple TV, headphones, HDMI...): make a fresh engine on the new output
+    let devT;
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+      clearTimeout(devT);
+      devT = setTimeout(restart, 800);
+    });
+  }
+
+  // fresh engine, same music
+  function restart() {
+    if (!started) return;
+    const track = currentTrack;
+    stopVoice();
+    stopMusic();
+    build();
+    if (track) music(track);
   }
 
   const now = () => ctx.currentTime;
@@ -87,6 +128,7 @@ const Sound = (() => {
 
   function play(name) {
     if (!ctx || muted) return;
+    if (ctx.state !== 'running') wake();
     if (overrides[name]) return playBuffer(overrides[name]);
     SFX[name]?.();
   }
@@ -206,5 +248,8 @@ const Sound = (() => {
     }).catch(() => { if (id === speakId) browserSpeak(text, fin); else fin(); });
   }
 
-  return { init, play, music, stopMusic, setMuted, isMuted: () => muted, speak, prefetch, stopVoice, setNatural };
+  return {
+    init, play, music, stopMusic, setMuted, isMuted: () => muted, speak, prefetch, stopVoice, setNatural,
+    restart, isRunning, onState: (fn) => { onStateChange = fn; report(); },
+  };
 })();
